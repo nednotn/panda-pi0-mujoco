@@ -43,3 +43,14 @@ private/
 secrets.*
 credentials.*
 config_private.*
+
+# MuJoCo model definitions and asset checksums, without generated meshes.
+!simulation/models/
+!simulation/models/franka_emika_panda/
+!simulation/models/franka_emika_panda/assets.sha256
+!simulation/resource/pi0_mujoco_grasp
+!simulation/setup.cfg
+simulation/models/franka_emika_panda/assets/
+recorded_frames/
+results/
+gifs/
