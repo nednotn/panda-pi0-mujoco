@@ -54,3 +54,9 @@ simulation/models/franka_emika_panda/assets/
 recorded_frames/
 results/
 gifs/
+
+# Only publish the four reviewed evaluation replays.
+!docs/demos/normal-red.gif
+!docs/demos/normal-blue.gif
+!docs/demos/swapped-red.gif
+!docs/demos/swapped-blue.gif
