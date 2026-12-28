@@ -12,9 +12,22 @@ from train_pi0_g1 import load_tree
 from g1_eval_policy import encode,sample,report,send
 SHA='f6c8faaf2040ea0db0e819af14448eb5f71e007d2e3f3e380a521be01c30f6e3'
 
-def init():
-    assert os.environ['G1_INDEX']!='2' and len(jax.devices("gpu"))==1
+def init(release=None, base=BASE):
+    """Use the original experiment checks, or a verified standalone release."""
+    if len(jax.devices("gpu")) != 1:
+        raise RuntimeError("Select exactly one GPU using CUDA_VISIBLE_DEVICES")
     dev=jax.devices('gpu')[0]
+    if release is None:
+        assert os.environ['G1_INDEX']!='2'
+        ck,meta=experiment_checkpoint()
+    else:
+        ck,meta=release
+    cfg=meta['config']
+    if digest(base/'_METADATA')!=cfg['base_meta'] or digest(ck/'stats.json')!=cfg['stats']:
+        raise ValueError('Base checkpoint or normalization stats mismatch')
+    return build_policy(ck,meta,base,dev,release is not None)
+
+def experiment_checkpoint():
     run=ROOT/'outputs/panda_pi0_g3_raw10k'
     step=int(os.environ['RAW_EVAL_STEP'])
     ck=run/'checkpoints'/f'{step:06d}'
@@ -27,14 +40,20 @@ def init():
     data=read(run/'manifest.json')
     assert data['splits']['test']==[8,23,30,46,49,50,56,65]
     assert [(r['seed'],r['color']) for r in read(run/'episodes.json')['test']]==[(s,c) for s in data['splits']['test'] for c in ('red','blue')]
+    return ck,meta
+
+def build_policy(ck,meta,base,dev,public):
+    cfg=meta['config']
+    step=meta['step']
     adapter=ck/'adapters.npz'
     weight=digest(adapter)
-    assert weight==meta['sha256'][adapter.name]
+    if weight!=meta['sha256'][adapter.name]:
+        raise ValueError('Adapter checksum mismatch')
     stats=read(ck/'stats.json')
     report('RAW10K_CHECKPOINT_OK',weight,(dev.memory_stats() or {}).get('bytes_limit'))
     cpu=jax.devices('cpu')[0]
     with jax.default_device(cpu):
-        restored=model.restore_params(BASE,restore_type=np.ndarray)
+        restored=model.restore_params(base,restore_type=np.ndarray)
         abstract=nnx.eval_shape(CFG.create,jax.random.key(0))
         flat=flatten_dict(nnx.state(abstract).to_pure_dict())
         missing=sorted(set(flat)-set(flatten_dict(restored)))
@@ -53,9 +72,10 @@ def init():
         tok=tokenizer.PaligemmaTokenizer(48)
         ids,mask=map(np.stack,zip(*(tok.tokenize(x) for x in tasks)))
         emb=(vocab[ids].astype(BF)*BF(np.sqrt(2048))).astype(BF)
-        with np.load(DATA/'prompts.npz') as z:
-            assert np.array_equal(ids,z['tokens']) and np.array_equal(mask,z['mask'])
-            assert np.array_equal(emb,z['embedding'].view(BF))
+        if not public:
+            with np.load(DATA/'prompts.npz') as z:
+                assert np.array_equal(ids,z['tokens']) and np.array_equal(mask,z['mask'])
+                assert np.array_equal(emb,z['embedding'].view(BF))
     report('RAW10K_PARAMS_LOADED')
     # In staged mode the image and action networks occupy GPU memory in turn.
     staged=os.environ.get('RAW_STAGED','0')=='1'
@@ -84,10 +104,11 @@ def init():
         assert actions.shape==(50,8) and np.isfinite(actions).all()
         return actions,ids[c,mask[c]].tolist()
     # Warm-up on an independent neutral frame, never use expert actions in inference.
-    predict(np.zeros((2,256,256,3),np.uint8),stats['state']['mean'],tasks[0],42)
+    if not public:
+        predict(np.zeros((2,256,256,3),np.uint8),stats['state']['mean'],tasks[0],42)
     report('RAW10K_READY',dev.memory_stats())
-    info=dict(ready=True,staged=staged,checkpoint=str(ck),step=step,stats_sha256=cfg['stats'],manifest_sha256=SHA,weight_sha256=weight,
-              gpu_index=int(os.environ['G1_INDEX']),gpu_uuid=os.environ['CUDA_VISIBLE_DEVICES'],
+    info=dict(ready=True,staged=staged,checkpoint=str(ck),step=step,stats_sha256=cfg['stats'],manifest_sha256=None if public else SHA,weight_sha256=weight,
+              gpu_index=int(os.environ.get('G1_INDEX','0')),gpu_uuid=os.environ.get('CUDA_VISIBLE_DEVICES',''),
               source_sha256={f.name:digest(f) for f in [Path(__file__),ROOT/'scripts/g1_eval_policy.py']},flow_steps=10,action_horizon=50)
     return predict,info
 

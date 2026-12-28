@@ -14,6 +14,7 @@
 # Never include local experiments, external dependencies or private configuration.
 .git/
 .venv/
+.venv-openpi/
 venv/
 .env*/
 .ssh/
