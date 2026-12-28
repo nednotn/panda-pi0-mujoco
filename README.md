@@ -2,7 +2,22 @@
 
 在 MuJoCo 中控制 Franka Panda，按照英文指令选择红色或蓝色方块并放到盘中。前视和腕部图像、关节状态和语言指令共同用于预测动作。评测把同一场景的红蓝位置互换，再分别执行两条指令，检查策略能否随目标改变。
 
-本仓库归档训练和闭环评测代码。原始示范、训练清单、模型权重、缓存、逐帧记录和实验输出均不随仓库发布。当前版本依赖另行配置的 MuJoCo 环境和 OpenPI 安装。
+本仓库归档 MuJoCo 场景、IK 专家、轨迹采集、模型训练和闭环评测代码。原始示范、训练清单、模型权重、缓存、逐帧记录和实验输出均不随仓库发布。
+
+## 快速体验仿真
+
+在 Ubuntu 桌面使用 Python 3.10。以下命令下载并校验 Panda 几何网格，运行 CPU 脚本策略。该演示不需要训练数据或 π0 权重。详细参数见 [仿真说明](simulation/README.md)。
+
+```bash
+cd simulation
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python scripts/setup_model.py
+python main.py
+```
+
+从 [环境类](simulation/pi0_mujoco_grasp/environment.py) 和 [IK 专家](simulation/pi0_mujoco_grasp/expert_policy.py) 阅读仿真控制，再查看 [采集脚本](simulation/pi0_mujoco_grasp/collect_dataset.py)。场景的机器人网格来自 [MuJoCo Menagerie](https://github.com/google-deepmind/mujoco_menagerie)，保留了[上游许可](simulation/models/franka_emika_panda/LICENSE)。仿真包另含 ROS 2 入口，下面的 π0 评测走 SSH。
 
 ## 从哪里开始读
 
@@ -31,7 +46,7 @@
 ## 运行条件
 
 - Windows 调度端使用 Python、NumPy 和 OpenSSH。配置本机 SSH 别名 `my_vm` 与 `linux-server`，私钥仅保存在本机。
-- MuJoCo 端使用 Ubuntu、Python 3.10、MuJoCo 2.3.7、NumPy 1.24.4。需要 `pi0_mujoco_grasp.environment.PandaGraspEnv`、场景模型和 `.venv`。将 `scripts/panda_sim.py` 放在仿真项目的 scripts 目录。
+- MuJoCo 端使用上面的 `simulation/` 目录及其 `.venv`。设置 `PANDA_VM_ROOT` 为该目录在虚拟机上的绝对路径。其内的 `scripts/panda_sim.py` 应和调度端同名脚本保持一致。
 - 训练和推理端使用 Linux、Python 3.11、JAX、Flax、Optax 和 [OpenPI](https://github.com/Physical-Intelligence/openpi)。训练脚本使用项目目录下的 `pi_setup/runtime` 环境，原始数据转换使用 LeRobot 0.4.4。保留 `panda_smolvla.py` 供转换程序复用。
 - 训练启动脚本依赖事先构建的清单、归一化统计和缓存路径。评测脚本核对历史模型、数据清单与源文件摘要，不能直接套用任意新数据。新实验需生成对应的清单和配置。
 
